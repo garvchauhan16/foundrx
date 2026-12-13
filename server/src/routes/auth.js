@@ -1,7 +1,5 @@
 import { Router } from "express";
 import bcrypt from "bcryptjs";
-import fs from "node:fs/promises";
-import path from "node:path";
 import crypto from "node:crypto";
 import { one, query, transaction } from "../db.js";
 import { config } from "../config.js";
@@ -10,6 +8,7 @@ import { validate, badRequest, conflict, HttpError, EMAIL_RE, URL_RE } from "../
 import { rateLimit } from "../lib/rateLimit.js";
 import { getProfile } from "../lib/people.js";
 import { checkEmail } from "../lib/emailCheck.js";
+import { saveAvatar, removeAvatar } from "../lib/avatarStore.js";
 import { AVAILABILITY, EXPERIENCE, syncTags } from "../lib/domain.js";
 
 const router = Router();
@@ -177,14 +176,8 @@ router.put("/password", requireAuth, authLimiter, async (req, res) => {
 // ---------------------------------------------------------------------------
 // Avatar upload. The client resizes the image and sends it as a data URL.
 // ---------------------------------------------------------------------------
-const AVATAR_DIR = path.join(config.uploadsDir, "avatars");
 const MIME_EXT = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 const MAX_AVATAR_BYTES = 1024 * 1024;
-
-async function removeAvatarFile(url) {
-  if (!url?.startsWith("/uploads/avatars/")) return;
-  await fs.unlink(path.join(AVATAR_DIR, path.basename(url))).catch(() => {});
-}
 
 // POST /api/auth/avatar  { image: "data:image/png;base64,..." }
 router.post("/avatar", requireAuth, async (req, res) => {
@@ -201,13 +194,12 @@ router.post("/avatar", requireAuth, async (req, res) => {
     (match[1] === "image/webp" && sig.toString("ascii", 0, 4) === "RIFF" && sig.toString("ascii", 8, 12) === "WEBP");
   if (!ok) throw badRequest("That file is not a valid image.");
 
-  await fs.mkdir(AVATAR_DIR, { recursive: true });
   const file = `${req.user.id}-${crypto.randomBytes(6).toString("hex")}.${MIME_EXT[match[1]]}`;
-  await fs.writeFile(path.join(AVATAR_DIR, file), buffer);
+  const url = await saveAvatar(file, buffer, match[1]);
 
   const old = await one("SELECT avatar_url FROM profiles WHERE user_id = ?", [req.user.id]);
-  await query("UPDATE profiles SET avatar_url = ? WHERE user_id = ?", [`/uploads/avatars/${file}`, req.user.id]);
-  await removeAvatarFile(old?.avatar_url);
+  await query("UPDATE profiles SET avatar_url = ? WHERE user_id = ?", [url, req.user.id]);
+  await removeAvatar(old?.avatar_url);
 
   res.json({ user: await me(req.user.id) });
 });
@@ -216,7 +208,7 @@ router.post("/avatar", requireAuth, async (req, res) => {
 router.delete("/avatar", requireAuth, async (req, res) => {
   const old = await one("SELECT avatar_url FROM profiles WHERE user_id = ?", [req.user.id]);
   await query("UPDATE profiles SET avatar_url = NULL WHERE user_id = ?", [req.user.id]);
-  await removeAvatarFile(old?.avatar_url);
+  await removeAvatar(old?.avatar_url);
   res.json({ user: await me(req.user.id) });
 });
 
@@ -228,7 +220,7 @@ router.delete("/account", requireAuth, async (req, res) => {
   }
   const old = await one("SELECT avatar_url FROM profiles WHERE user_id = ?", [req.user.id]);
   await query("DELETE FROM users WHERE id = ?", [req.user.id]); // cascades to everything they own
-  await removeAvatarFile(old?.avatar_url);
+  await removeAvatar(old?.avatar_url);
   clearSessionCookie(res);
   res.json({ ok: true });
 });

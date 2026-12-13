@@ -26,7 +26,13 @@ export const config = {
     user: env.DB_USER || "root",
     password: env.DB_PASSWORD || "",
     database: env.DB_NAME || "foundrx",
+    // Cloud MySQL (TiDB Cloud, Aiven, ...) requires TLS. DB_SSL_CA is only needed
+    // when the provider's certificate isn't signed by a public CA (e.g. Aiven).
+    ...(env.DB_SSL === "true" && {
+      ssl: { minVersion: "TLSv1.2", rejectUnauthorized: true, ...(env.DB_SSL_CA && { ca: env.DB_SSL_CA.replace(/\\n/g, "\n") }) },
+    }),
   },
+  onVercel: Boolean(env.VERCEL),
   uploadsDir: path.join(SERVER_ROOT, "uploads"),
   clientDist: path.resolve(SERVER_ROOT, "..", "client", "dist"),
 };

@@ -183,3 +183,14 @@ The full list with file references is in [AUDIT.md](AUDIT.md). The main fixes:
 | `SESSION_SECRET` | random | Required, at least 32 characters |
 | `ENABLE_DEMO_LOGIN` | `true` | Set to `false` to turn off one-click demo login |
 | `NODE_ENV` | `development` | `production` marks the session cookie `Secure` |
+
+## Deploying to Vercel
+
+`vercel.json` builds the React app from `client/` and runs the Express API as a Vercel Function (`api/index.mjs`), so the site and `/api` share one domain.
+
+1. Create a hosted MySQL database (e.g. TiDB Cloud Serverless) and load the schema and demo data from your machine:
+   put its details in `server/.env` (with `DB_SSL=true`), then run `npm run db:reset` in `server/`.
+2. Import the GitHub repo in Vercel (Add New → Project). Leave the build settings as they are; `vercel.json` sets them.
+3. In the project's Storage tab, create a **Blob** store and connect it, for avatar uploads.
+4. Add environment variables: `NODE_ENV=production`, `SESSION_SECRET`, `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `DB_SSL=true`, and optionally `ENABLE_DEMO_LOGIN`.
+5. Deploy. Every push to `main` redeploys.

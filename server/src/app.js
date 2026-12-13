@@ -22,7 +22,8 @@ import analyticsRoutes from "./routes/analytics.js";
 export function createApp() {
   const app = express();
   app.disable("x-powered-by");
-  app.set("trust proxy", "loopback");
+  // Behind Vercel's proxy, trust X-Forwarded-For so req.ip (used by the rate limiter) is the real visitor.
+  app.set("trust proxy", config.onVercel ? true : "loopback");
 
   // Basic security headers
   app.use((_req, res, next) => {

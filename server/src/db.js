@@ -4,7 +4,8 @@ import { config } from "./config.js";
 export const pool = mysql.createPool({
   ...config.db,
   waitForConnections: true,
-  connectionLimit: 10,
+  // Each Vercel function instance gets its own pool, so keep it small there.
+  connectionLimit: config.onVercel ? 3 : 10,
   dateStrings: ["DATE"], // keep DATE columns as "YYYY-MM-DD" strings
   timezone: "Z", // MySQL stores UTC; read and write timestamps as UTC
   enableKeepAlive: true,
