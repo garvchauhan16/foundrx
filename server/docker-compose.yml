@@ -1,0 +1,23 @@
+# MySQL 8 for FOUNDRX. Reads DB_PASSWORD from server/.env.
+# On first start it creates the database and loads schema.sql + seed.sql.
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: foundrx-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD}
+      MYSQL_DATABASE: foundrx
+    ports:
+      - "3307:3306"
+    volumes:
+      - foundrx-data:/var/lib/mysql
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./database/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${DB_PASSWORD}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+volumes:
+  foundrx-data:

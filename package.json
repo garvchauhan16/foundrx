@@ -1,0 +1,18 @@
+{
+  "name": "foundrx",
+  "version": "2.0.0",
+  "private": true,
+  "description": "FOUNDRX: find co-founders, build teams and ship projects. React + Express + MySQL.",
+  "scripts": {
+    "setup": "npm install && npm --prefix server install && npm --prefix client install && node scripts/setup-env.js",
+    "db:up": "npm --prefix server run db:up",
+    "db:down": "npm --prefix server run db:down",
+    "db:reset": "npm --prefix server run db:reset",
+    "dev": "concurrently -n api,web -c blue,magenta \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
+    "build": "npm --prefix client run build",
+    "start": "npm --prefix server start"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
+  }
+}

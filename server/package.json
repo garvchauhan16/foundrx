@@ -1,0 +1,22 @@
+{
+  "name": "foundrx-server",
+  "version": "1.0.0",
+  "description": "FOUNDRX REST API (Express + MySQL)",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "db:up": "docker compose up -d --wait",
+    "db:down": "docker compose down",
+    "db:reset": "node scripts/db-reset.js"
+  },
+  "type": "module",
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "cookie-parser": "^1.4.7",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "mailchecker": "^6.0.21",
+    "mysql2": "^3.26.6"
+  }
+}

@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+.DS_Store
+*.log
+
+# User uploads (keep the folder)
+server/uploads/avatars/*
+!server/uploads/avatars/.gitkeep
