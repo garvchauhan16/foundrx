@@ -9,3 +9,6 @@ dist/
 # User uploads (keep the folder)
 server/uploads/avatars/*
 !server/uploads/avatars/.gitkeep
+
+# Local AI tool settings
+.claude/
