@@ -11,7 +11,7 @@ const conn = await mysql.createConnection({ ...connection, multipleStatements: t
 try {
   for (const file of ["schema.sql", "seed.sql"]) {
     const sql = await fs.readFile(path.join(SERVER_ROOT, "database", file), "utf8");
-    await conn.query(sql.replaceAll("USE foundrx;", `USE \`${database}\`;`).replace(/CREATE DATABASE IF NOT EXISTS foundrx/, `CREATE DATABASE IF NOT EXISTS \`${database}\``));
+    await conn.query(sql.replaceAll("USE foundrx_app;", `USE \`${database}\`;`).replace(/CREATE DATABASE IF NOT EXISTS foundrx_app/, `CREATE DATABASE IF NOT EXISTS \`${database}\``));
     console.log(`Loaded ${file}`);
   }
   console.log(`Database "${database}" is ready. Demo login: demo@foundrx.com / password123`);

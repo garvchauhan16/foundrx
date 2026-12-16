@@ -15,6 +15,7 @@ export default function Settings() {
   const [pwBusy, setPwBusy] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deletePw, setDeletePw] = useState("");
+  const hasPassword = user.hasPassword !== false; // false for accounts created with Google/GitHub
   const [deleteError, setDeleteError] = useState("");
   const [deleteBusy, setDeleteBusy] = useState(false);
 
@@ -27,7 +28,8 @@ export default function Settings() {
     try {
       await api.put("/auth/password", { currentPassword: pw.currentPassword, newPassword: pw.newPassword });
       setPw({ currentPassword: "", newPassword: "", confirm: "" });
-      toast("Password changed");
+      if (!hasPassword) setUser({ ...user, hasPassword: true });
+      toast(hasPassword ? "Password changed" : "Password set. You can now sign in with email too.");
     } catch (err) {
       setPwError(err.message);
     }
@@ -38,7 +40,7 @@ export default function Settings() {
     setDeleteError("");
     setDeleteBusy(true);
     try {
-      await api.del("/auth/account", { password: deletePw });
+      await api.del("/auth/account", hasPassword ? { password: deletePw } : { confirm: deletePw });
       setUser(null);
       navigate("/", { replace: true });
     } catch (err) {
@@ -67,16 +69,19 @@ export default function Settings() {
 
         <form className="card card-body stack" onSubmit={changePassword}>
           <div>
-            <h2 className="row"><KeyRound style={{ width: 18 }} /> Change password</h2>
-            <p className="small muted mt-1">Signed in as {user.email}</p>
+            <h2 className="row"><KeyRound style={{ width: 18 }} /> {hasPassword ? "Change password" : "Set a password"}</h2>
+            <p className="small muted mt-1">
+              Signed in as {user.email}
+              {!hasPassword && ` with ${(user.providers || []).map((p) => (p === "github" ? "GitHub" : "Google")).join(" and ") || "a social account"}. Add a password if you also want to sign in with email.`}
+            </p>
           </div>
           {pwError && <Alert>{pwError}</Alert>}
-          <TextField label="Current password" type="password" autoComplete="current-password" value={pw.currentPassword} onChange={(e) => setPw({ ...pw, currentPassword: e.target.value })} />
+          {hasPassword && <TextField label="Current password" type="password" autoComplete="current-password" value={pw.currentPassword} onChange={(e) => setPw({ ...pw, currentPassword: e.target.value })} />}
           <div className="form-grid">
             <TextField label="New password" type="password" autoComplete="new-password" value={pw.newPassword} onChange={(e) => setPw({ ...pw, newPassword: e.target.value })} hint="At least 8 characters." />
             <TextField label="Confirm new password" type="password" autoComplete="new-password" value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} />
           </div>
-          <div><Button type="submit" variant="primary" loading={pwBusy} disabled={!pw.currentPassword || !pw.newPassword}>Update password</Button></div>
+          <div><Button type="submit" variant="primary" loading={pwBusy} disabled={(hasPassword && !pw.currentPassword) || !pw.newPassword}>{hasPassword ? "Update password" : "Set password"}</Button></div>
         </form>
 
         <div className="card card-body" style={{ borderColor: "var(--danger-soft)" }}>
@@ -87,11 +92,13 @@ export default function Settings() {
       </div>
 
       <Modal open={deleteOpen} onClose={() => setDeleteOpen(false)} title="Delete your account?"
-        description="This can't be undone. Enter your password to confirm."
+        description={hasPassword ? "This can't be undone. Enter your password to confirm." : "This can't be undone. Type DELETE to confirm."}
         footer={<><Button onClick={() => setDeleteOpen(false)}>Cancel</Button><Button variant="danger" loading={deleteBusy} disabled={!deletePw} onClick={deleteAccount}>Delete account</Button></>}>
         <div className="stack">
           {deleteError && <Alert>{deleteError}</Alert>}
-          <TextField label="Password" type="password" autoComplete="current-password" value={deletePw} onChange={(e) => setDeletePw(e.target.value)} />
+          {hasPassword
+            ? <TextField label="Password" type="password" autoComplete="current-password" value={deletePw} onChange={(e) => setDeletePw(e.target.value)} />
+            : <TextField label="Type DELETE" autoComplete="off" value={deletePw} onChange={(e) => setDeletePw(e.target.value)} />}
         </div>
       </Modal>
     </>

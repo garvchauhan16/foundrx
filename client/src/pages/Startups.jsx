@@ -4,7 +4,7 @@ import { Plus, Rocket, Search, X } from "lucide-react";
 import { api } from "../lib/api.js";
 import { useApp } from "../context/AppContext.jsx";
 import { useDebounce, useFetch } from "../hooks/index.js";
-import { Button, ButtonLink, EmptyState, ErrorState, PageHeader, Pagination, SkeletonCards } from "../components/ui.jsx";
+import { Button, ButtonLink, EmptyState, ErrorState, PageHeader, Pagination, SkeletonCards, Segmented } from "../components/ui.jsx";
 import { StartupCard } from "../components/cards.jsx";
 
 export default function Startups() {
@@ -43,10 +43,8 @@ export default function Startups() {
       />
 
       <div className="between" style={{ marginBottom: 14, flexWrap: "wrap" }}>
-        <div className="segmented">
-          <button className={!filters.mine ? "active" : ""} onClick={() => update({ mine: "" })}>All startups</button>
-          <button className={filters.mine ? "active" : ""} onClick={() => update({ mine: "true" })}>My teams</button>
-        </div>
+        <Segmented label="Show" value={filters.mine ? "true" : ""} onChange={(mine) => update({ mine })}
+          options={[{ value: "", label: "All startups" }, { value: "true", label: "My teams" }]} />
       </div>
 
       <div className="filters">

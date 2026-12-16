@@ -1,18 +1,24 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { FolderKanban, Plus, CalendarDays, ListChecks } from "lucide-react";
 import { api } from "../lib/api.js";
 import { useApp } from "../context/AppContext.jsx";
 import { useFetch } from "../hooks/index.js";
 import { dueLabel, daysUntil } from "../lib/format.js";
-import { Button, EmptyState, ErrorState, LogoTile, PageHeader, ProgressBar, SkeletonCards, StatusBadge } from "../components/ui.jsx";
+import { Button, EmptyState, ErrorState, LogoTile, PageHeader, ProgressBar, SkeletonCards, StatusBadge, Segmented } from "../components/ui.jsx";
 import { ProjectModal } from "../components/work.jsx";
 
 export default function Projects() {
   const { meta } = useApp();
   const navigate = useNavigate();
   const [status, setStatus] = useState("");
-  const [creating, setCreating] = useState(false);
+  const [params, setParams] = useSearchParams();
+  // /projects?new=1 (from the command palette and dashboard) opens the create dialog straight away.
+  const [creating, setCreating] = useState(params.get("new") === "1");
+  const closeCreate = () => {
+    setCreating(false);
+    if (params.has("new")) { const n = new URLSearchParams(params); n.delete("new"); setParams(n, { replace: true }); }
+  };
   const { data, error, loading, reload } = useFetch(() => api.get("/projects"));
 
   const all = data?.projects ?? [];
@@ -23,14 +29,10 @@ export default function Projects() {
       <PageHeader title="Projects" description="Plan the work, break it into milestones and watch progress update."
         actions={<Button variant="primary" icon={Plus} onClick={() => setCreating(true)}>New project</Button>} />
 
-      <div className="segmented" style={{ marginBottom: 20 }}>
-        <button className={!status ? "active" : ""} onClick={() => setStatus("")}>All <span className="subtle">{all.length}</span></button>
-        {(meta?.projectStatus ?? []).map((s) => (
-          <button key={s} className={status === s ? "active" : ""} onClick={() => setStatus(s)}>
-            {s} <span className="subtle">{all.filter((p) => p.status === s).length}</span>
-          </button>
-        ))}
-      </div>
+      <Segmented label="Status" style={{ marginBottom: 20 }} value={status} onChange={setStatus} options={[
+        { value: "", label: <>All <span className="subtle">{all.length}</span></> },
+        ...(meta?.projectStatus ?? []).map((s) => ({ value: s, label: <>{s} <span className="subtle">{all.filter((p) => p.status === s).length}</span></> })),
+      ]} />
 
       {error ? <ErrorState error={error} onRetry={reload} /> : loading && !data ? <SkeletonCards count={3} height={200} /> : projects.length === 0 ? (
         <div className="card">
@@ -71,7 +73,7 @@ export default function Projects() {
         </div>
       )}
 
-      {creating && <ProjectModal onClose={() => setCreating(false)} onSaved={(id) => navigate(`/projects/${id}`)} />}
+      {creating && <ProjectModal onClose={closeCreate} onSaved={(id) => navigate(`/projects/${id}`)} />}
     </>
   );
 }

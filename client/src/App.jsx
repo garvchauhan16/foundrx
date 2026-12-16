@@ -20,6 +20,8 @@ import Projects from "./pages/Projects.jsx";
 import ProjectDetails from "./pages/ProjectDetails.jsx";
 import Milestones from "./pages/Milestones.jsx";
 import Analytics from "./pages/Analytics.jsx";
+import Saved from "./pages/Saved.jsx";
+import Toolkit from "./pages/Toolkit.jsx";
 import Notifications from "./pages/Notifications.jsx";
 import Profile from "./pages/Profile.jsx";
 import Settings from "./pages/Settings.jsx";
@@ -67,6 +69,8 @@ export default function App() {
         <Route path="/projects/:id" element={<ProjectDetails />} />
         <Route path="/milestones" element={<Milestones />} />
         <Route path="/analytics" element={<Analytics />} />
+        <Route path="/saved" element={<Saved />} />
+        <Route path="/toolkit" element={<Toolkit />} />
         <Route path="/notifications" element={<Notifications />} />
         <Route path="/profile" element={<Profile />} />
         <Route path="/settings" element={<Settings />} />

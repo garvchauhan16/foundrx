@@ -2,14 +2,20 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import {
   LayoutDashboard, Users, Rocket, Send, UserPlus, MessageSquare, UsersRound, FolderKanban,
-  ListChecks, BarChart3, Bell, Search, Moon, Sun, Menu as MenuIcon, LogOut, Settings, User, Plus,
+  ListChecks, BarChart3, Bell, Search, Moon, Sun, Menu as MenuIcon, LogOut, Settings, User, Plus, Heart, Wrench, CircleHelp,
 } from "lucide-react";
+import { motion } from "motion/react";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useApp } from "../context/AppContext.jsx";
 import { api } from "../lib/api.js";
 import { useInterval } from "../hooks/index.js";
 import { Avatar, IconButton, Menu, ProgressBar } from "./ui.jsx";
 import { LogoMark } from "./Logo.jsx";
+import CommandPalette from "./CommandPalette.jsx";
+import Tour from "./Tour.jsx";
+import { SavedProvider, useSaved } from "../context/SavedContext.jsx";
+import { profileCompleteness } from "../lib/gamify.js";
+import { easeOut, spring } from "./motion.jsx";
 
 const NAV = [
   { section: null, items: [
@@ -18,6 +24,7 @@ const NAV = [
   { section: "Discover", items: [
     { to: "/builders", label: "Builders", icon: Users },
     { to: "/startups", label: "Startups", icon: Rocket },
+    { to: "/saved", label: "Saved", icon: Heart, badge: "saved" },
   ] },
   { section: "Network", items: [
     { to: "/connections", label: "Connections", icon: UserPlus },
@@ -29,23 +36,58 @@ const NAV = [
     { to: "/projects", label: "Projects", icon: FolderKanban },
     { to: "/milestones", label: "Milestones", icon: ListChecks },
     { to: "/analytics", label: "Analytics", icon: BarChart3 },
+    { to: "/toolkit", label: "Toolkit", icon: Wrench },
   ] },
 ];
 
-/** How complete the profile is, to nudge users to fill it in. */
-function profileCompleteness(u) {
-  const checks = [u.headline, u.college, u.location, u.bio, u.avatarUrl, u.skills?.length >= 3, u.interests?.length >= 2, u.goals?.length];
-  return Math.round((checks.filter(Boolean).length / checks.length) * 100);
-}
+const tourKey = (id) => `foundrx-tour-${id}`;
 
 export default function AppLayout() {
+  return (
+    <SavedProvider>
+      <Shell />
+    </SavedProvider>
+  );
+}
+
+function Shell() {
+  const saved = useSaved();
   const { user, logout } = useAuth();
   const { theme, toggleTheme } = useApp();
   const navigate = useNavigate();
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [counts, setCounts] = useState({ notifications: 0, messages: 0 });
-  const [search, setSearch] = useState("");
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
+
+  // ⌘K / Ctrl+K opens the command palette from anywhere.
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPaletteOpen((o) => !o); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const finishTour = useCallback(() => {
+    setTourOpen(false);
+    try { localStorage.setItem(tourKey(user.id), "1"); } catch { /* private mode */ }
+  }, [user.id]);
+  const startTour = useCallback(() => {
+    navigate("/dashboard");
+    setTimeout(() => setTourOpen(true), 450);
+  }, [navigate]);
+
+  // First visit to the dashboard: offer the tour once.
+  useEffect(() => {
+    if (location.pathname !== "/dashboard") return undefined;
+    let seen = true;
+    try { seen = localStorage.getItem(tourKey(user.id)) === "1"; } catch { /* private mode */ }
+    if (seen) return undefined;
+    const t = setTimeout(() => setTourOpen(true), 1600);
+    return () => clearTimeout(t);
+  }, [location.pathname, user.id]);
 
   const loadCounts = useCallback(() => {
     api.get("/notifications/summary").then(setCounts).catch(() => {});
@@ -56,25 +98,25 @@ export default function AppLayout() {
 
   const completeness = profileCompleteness(user);
 
-  function submitSearch(e) {
-    e.preventDefault();
-    const q = search.trim();
-    navigate(q ? `/builders?search=${encodeURIComponent(q)}` : "/builders");
-  }
-
   return (
     <div className="shell">
       {sidebarOpen && <div className="sidebar-backdrop" onClick={() => setSidebarOpen(false)} />}
       <aside className={`sidebar ${sidebarOpen ? "open" : ""}`}>
-        <Link to="/dashboard" className="brand"><LogoMark /><span className="brand-name">FOUNDRX</span></Link>
+        <Link to="/dashboard" className="brand"><LogoMark /><span className="brand-name">FOUNDR<em>X</em></span></Link>
         <nav className="nav" aria-label="Main">
           {NAV.map((group) => (
             <div key={group.section ?? "main"}>
               {group.section && <div className="nav-label">{group.section}</div>}
               {group.items.map(({ to, label, icon: Icon, badge }) => (
-                <NavLink key={to} to={to} className={({ isActive }) => `nav-link ${isActive ? "active" : ""}`}>
-                  <Icon /> {label}
-                  {badge && counts[badge] > 0 && <span className="nav-count">{counts[badge]}</span>}
+                <NavLink key={to} to={to} data-tour={`nav-${to.slice(1)}`} className={({ isActive }) => `nav-link ${isActive ? "active" : ""}`}>
+                  {({ isActive }) => (
+                    <>
+                      <span className="nav-hover" />
+                      {isActive && <motion.span layoutId="nav-pill" className="nav-pill" transition={spring} />}
+                      <Icon /> <span>{label}</span>
+                      {badge === "saved" ? (saved?.count > 0 && <span className="nav-count">{saved.count}</span>) : (badge && counts[badge] > 0 && <span className="nav-count">{counts[badge]}</span>)}
+                    </>
+                  )}
                 </NavLink>
               ))}
             </div>
@@ -92,12 +134,14 @@ export default function AppLayout() {
       <div className="main">
         <header className="topbar">
           <IconButton className="menu-toggle" label="Open menu" icon={MenuIcon} onClick={() => setSidebarOpen(true)} />
-          <form className="topbar-search input-icon" onSubmit={submitSearch} role="search">
+          <button className="topbar-search search-trigger" data-tour="search" onClick={() => setPaletteOpen(true)} aria-label="Search or jump to (Command K)">
             <Search />
-            <input className="input" placeholder="Search builders by name, role or college" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search builders" />
-          </form>
+            <span className="grow">Search builders, startups, pages…</span>
+            <kbd>⌘K</kbd>
+          </button>
           <div className="topbar-actions">
             <Link to="/startups/new" className="btn btn-primary btn-sm" style={{ marginRight: 6 }}><Plus /> New startup</Link>
+            <IconButton label="Take the product tour" icon={CircleHelp} onClick={startTour} />
             <IconButton label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"} icon={theme === "dark" ? Sun : Moon} onClick={toggleTheme} />
             <div style={{ position: "relative" }}>
               <IconButton label="Notifications" icon={Bell} onClick={() => navigate("/notifications")} />
@@ -118,10 +162,15 @@ export default function AppLayout() {
             </Menu>
           </div>
         </header>
-        <main className="content" key={location.pathname}>
-          <Outlet context={{ refreshCounts: loadCounts }} />
-        </main>
+        <motion.main className="content" key={location.pathname}
+          // No filter here: even blur(0px) would make position: fixed children (like the compare tray) relative to the page.
+          initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45, ease: easeOut }}>
+          <Outlet context={{ refreshCounts: loadCounts, startTour, openPalette: () => setPaletteOpen(true) }} />
+        </motion.main>
       </div>
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onTour={startTour} />
+      <Tour open={tourOpen} onClose={finishTour} />
     </div>
   );
 }

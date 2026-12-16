@@ -20,8 +20,15 @@ const colorFor = (s) => AVATAR_COLORS[[...s].reduce((h, c) => (h * 31 + c.charCo
 
 async function me(userId) {
   const profile = await getProfile(userId);
-  const account = await one("SELECT email, role FROM users WHERE id = ?", [userId]);
-  return profile && { ...profile, email: account.email, role: account.role };
+  const account = await one("SELECT email, role, password_hash IS NOT NULL AS has_password FROM users WHERE id = ?", [userId]);
+  const links = await query("SELECT provider FROM oauth_identities WHERE user_id = ?", [userId]);
+  return profile && {
+    ...profile,
+    email: account.email,
+    role: account.role,
+    hasPassword: Boolean(account.has_password),
+    providers: links.map((l) => l.provider),
+  };
 }
 
 // POST /api/auth/register
@@ -68,6 +75,12 @@ router.post("/login", authLimiter, async (req, res) => {
     throw badRequest("Email and password are required.");
   }
   const user = await one("SELECT id, role, password_hash FROM users WHERE email = ?", [email.trim().toLowerCase()]);
+  if (user && !user.password_hash) {
+    // Created with Google/GitHub and never set a password.
+    const links = await query("SELECT provider FROM oauth_identities WHERE user_id = ?", [user.id]);
+    const names = links.map((l) => (l.provider === "github" ? "GitHub" : "Google")).join(" or ") || "a social account";
+    throw new HttpError(401, `This account uses ${names} to sign in. Use the "Continue with" button instead.`);
+  }
   // Same message whether the email or the password is wrong.
   if (!user || !(await bcrypt.compare(password, user.password_hash))) {
     throw new HttpError(401, "Incorrect email or password.");
@@ -166,7 +179,8 @@ router.put("/password", requireAuth, authLimiter, async (req, res) => {
     throw badRequest("New password must be 8 to 72 characters.");
   }
   const user = await one("SELECT password_hash FROM users WHERE id = ?", [req.user.id]);
-  if (typeof currentPassword !== "string" || !(await bcrypt.compare(currentPassword, user.password_hash))) {
+  // Social-only accounts have no password yet, so they can set a first one without a current password.
+  if (user.password_hash && (typeof currentPassword !== "string" || !(await bcrypt.compare(currentPassword, user.password_hash)))) {
     throw badRequest("Your current password is incorrect.");
   }
   await query("UPDATE users SET password_hash = ? WHERE id = ?", [await bcrypt.hash(newPassword, 10), req.user.id]);
@@ -212,11 +226,15 @@ router.delete("/avatar", requireAuth, async (req, res) => {
   res.json({ user: await me(req.user.id) });
 });
 
-// DELETE /api/auth/account  { password }
+// DELETE /api/auth/account  { password }  (social-only accounts have no password: they send { confirm: "DELETE" })
 router.delete("/account", requireAuth, async (req, res) => {
   const user = await one("SELECT password_hash FROM users WHERE id = ?", [req.user.id]);
-  if (typeof req.body?.password !== "string" || !(await bcrypt.compare(req.body.password, user.password_hash))) {
-    throw badRequest("Password is incorrect.");
+  if (user.password_hash) {
+    if (typeof req.body?.password !== "string" || !(await bcrypt.compare(req.body.password, user.password_hash))) {
+      throw badRequest("Password is incorrect.");
+    }
+  } else if (req.body?.confirm !== "DELETE") {
+    throw badRequest('Type DELETE to confirm.');
   }
   const old = await one("SELECT avatar_url FROM profiles WHERE user_id = ?", [req.user.id]);
   await query("DELETE FROM users WHERE id = ?", [req.user.id]); // cascades to everything they own

@@ -2,33 +2,13 @@ import { Router } from "express";
 import { query, one, transaction } from "../db.js";
 import { requireAuth } from "../lib/auth.js";
 import { validate, intParam, notFound, COLOR_RE, URL_RE } from "../lib/http.js";
-import { PERSON_COLUMNS, pickPerson, stripPerson } from "../lib/people.js";
+import { PERSON_COLUMNS, pickPerson } from "../lib/people.js";
+import { STARTUP_SELECT, shape, startupFit } from "../lib/startups.js";
+import { getProfile } from "../lib/people.js";
 import { STAGES, getStartupOrThrow, assertFounder, syncTags } from "../lib/domain.js";
 import { INDUSTRIES } from "./meta.js";
 
 const router = Router();
-
-const STARTUP_SELECT = `
-  s.id, s.name, s.tagline, s.description, s.problem, s.solution, s.industry, s.stage,
-  s.logo_color AS logoColor, s.website, s.created_at AS createdAt,
-  ${PERSON_COLUMNS("fp", "founder")},
-  (SELECT GROUP_CONCAT(sk.name ORDER BY sk.name SEPARATOR '||')
-     FROM startup_skills ss JOIN skills sk ON sk.id = ss.skill_id WHERE ss.startup_id = s.id) AS skills,
-  (SELECT GROUP_CONCAT(sp.title ORDER BY sp.id SEPARATOR '||')
-     FROM startup_positions sp WHERE sp.startup_id = s.id) AS positions,
-  (SELECT COUNT(*) FROM startup_members sm WHERE sm.startup_id = s.id AND sm.status = 'active') AS teamSize`;
-
-function shape(row) {
-  const founder = pickPerson(row, "founder");
-  stripPerson(row, "founder");
-  return {
-    ...row,
-    founder,
-    skills: row.skills ? row.skills.split("||") : [],
-    positions: row.positions ? row.positions.split("||") : [],
-    teamSize: Number(row.teamSize),
-  };
-}
 
 const startupSchema = {
   name: { type: "string", required: true, min: 2, max: 120 },
@@ -76,7 +56,9 @@ router.get("/", requireAuth, async (req, res) => {
     [...params, limit, (page - 1) * limit]
   );
 
-  res.json({ startups: rows.map(shape), total, page, totalPages: Math.max(1, Math.ceil(total / limit)) });
+  const me = await getProfile(req.user.id);
+  const startups = rows.map(shape).map((s) => ({ ...s, fit: startupFit(me, s) }));
+  res.json({ startups, total, page, totalPages: Math.max(1, Math.ceil(total / limit)) });
 });
 
 // GET /api/startups/:id
@@ -89,7 +71,7 @@ router.get("/:id", requireAuth, async (req, res) => {
   if (!row) throw notFound("Startup not found.");
   const startup = shape(row);
 
-  const [team, myApplication, myMembership] = await Promise.all([
+  const [team, myApplication, myMembership, me] = await Promise.all([
     query(
       `SELECT sm.role, sm.status, ${PERSON_COLUMNS("p", "member")}
        FROM startup_members sm JOIN profiles p ON p.user_id = sm.user_id
@@ -99,12 +81,24 @@ router.get("/:id", requireAuth, async (req, res) => {
     ),
     one("SELECT id, status, position FROM applications WHERE startup_id = ? AND applicant_id = ?", [id, req.user.id]),
     one("SELECT role, status FROM startup_members WHERE startup_id = ? AND user_id = ?", [id, req.user.id]),
+    getProfile(req.user.id),
   ]);
+
+  // Skills of each team member, so the page can show what the team covers and what it lacks.
+  const memberIds = team.map((m) => m.memberId);
+  const skillRows = memberIds.length
+    ? await query(
+        `SELECT us.user_id AS userId, sk.name FROM user_skills us JOIN skills sk ON sk.id = us.skill_id WHERE us.user_id IN (?)`,
+        [memberIds]
+      )
+    : [];
+  const skillsOf = (uid) => skillRows.filter((r) => r.userId === uid).map((r) => r.name);
 
   res.json({
     startup: {
       ...startup,
-      team: team.map((m) => ({ ...pickPerson(m, "member"), role: m.role })),
+      team: team.map((m) => ({ ...pickPerson(m, "member"), role: m.role, skills: skillsOf(m.memberId) })),
+      fit: startupFit(me, startup),
       isFounder: startup.founder.id === req.user.id,
       myApplication,
       myMembership,

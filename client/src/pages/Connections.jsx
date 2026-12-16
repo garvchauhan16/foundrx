@@ -54,6 +54,7 @@ export default function Connections() {
               <div className="grow">
                 <Link to={`/builders/${c.user.id}`} className="strong" style={{ color: "var(--text)" }}>{c.user.name}</Link>
                 <div className="small muted truncate">{c.user.headline}</div>
+                {c.note && tab !== "accepted" && <blockquote className="conn-note">{c.note}</blockquote>}
               </div>
               <span className="tiny subtle nowrap" style={{ marginRight: 8 }}>
                 {tab === "accepted" ? `Connected ${timeAgo(c.updatedAt)}` : timeAgo(c.createdAt)}

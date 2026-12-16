@@ -1,25 +1,37 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
-import { Search, Users, X } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { LayoutGrid, Layers, Scale, Search, Users, X } from "lucide-react";
 import { api } from "../lib/api.js";
 import { useApp } from "../context/AppContext.jsx";
-import { useDebounce, useFetch, useAction } from "../hooks/index.js";
-import { Button, EmptyState, ErrorState, PageHeader, Pagination, SkeletonCards } from "../components/ui.jsx";
+import { useAuth } from "../context/AuthContext.jsx";
+import { useDebounce, useFetch } from "../hooks/index.js";
+import { CATEGORIES, CATEGORY_COLORS } from "../lib/skills.js";
+import { Avatar, Button, EmptyState, ErrorState, PageHeader, Pagination, Segmented, SkeletonCards } from "../components/ui.jsx";
 import { BuilderCard } from "../components/cards.jsx";
+import DiscoverDeck from "../components/DiscoverDeck.jsx";
+import ConnectModal from "../components/ConnectModal.jsx";
+import CompareModal from "../components/CompareModal.jsx";
+import { spring } from "../components/motion.jsx";
 
 export default function Builders() {
-  const { meta, toast } = useApp();
-  const [run] = useAction(toast);
+  const { meta } = useApp();
+  const { user } = useAuth();
   const [params, setParams] = useSearchParams();
   const [search, setSearch] = useState(params.get("search") ?? "");
   const debounced = useDebounce(search, 350);
-  // Keep the box in sync when the top-bar search changes the URL.
+  // Keep the box in sync when the URL changes (e.g. from the command palette).
   const urlSearch = params.get("search") ?? "";
   useEffect(() => setSearch(urlSearch), [urlSearch]);
-  const [connecting, setConnecting] = useState(null);
+
+  const [view, setView] = useState("grid");
+  const [connectTarget, setConnectTarget] = useState(null);
+  const [compare, setCompare] = useState([]);
+  const [comparing, setComparing] = useState(false);
 
   const filters = {
     skill: params.get("skill") ?? "",
+    category: params.get("category") ?? "",
     interest: params.get("interest") ?? "",
     availability: params.get("availability") ?? "",
     sort: params.get("sort") ?? "match",
@@ -34,24 +46,37 @@ export default function Builders() {
   };
 
   const { data, error, loading, reload, setData } = useFetch(
-    () => api.get("/builders", { ...filters, search: debounced, limit: 12 }),
-    [debounced, params.toString()]
+    () => api.get("/builders", { ...filters, search: debounced, limit: view === "deck" ? 30 : 12 }),
+    [debounced, params.toString(), view]
   );
 
-  async function connect(b) {
-    setConnecting(b.id);
-    try {
-      const res = await run(() => api.post("/connections", { userId: b.id }), `Request sent to ${b.name}`);
-      setData((d) => ({ ...d, builders: d.builders.map((x) => (x.id === b.id ? { ...x, connection: res } : x)) }));
-    } catch { /* toast shown */ }
-    setConnecting(null);
-  }
+  const toggleCompare = (b) => setCompare((c) => (c.some((x) => x.id === b.id) ? c.filter((x) => x.id !== b.id) : c.length < 2 ? [...c, b] : c));
+  const markConnected = (builder, res) => {
+    setData((d) => ({ ...d, builders: d.builders.map((x) => (x.id === builder.id ? { ...x, connection: res } : x)) }));
+    setCompare((c) => c.map((x) => (x.id === builder.id ? { ...x, connection: res } : x)));
+    setConnectTarget(null);
+  };
 
-  const hasFilters = debounced || filters.skill || filters.interest || filters.availability;
+  const hasFilters = debounced || filters.skill || filters.category || filters.interest || filters.availability;
 
   return (
     <>
-      <PageHeader title="Discover builders" description={data ? `${data.total} builder${data.total === 1 ? "" : "s"} · ranked by how well you'd work together` : "Find people who complement your skills."} />
+      <PageHeader title="Discover builders" description={data ? `${data.total} builder${data.total === 1 ? "" : "s"} · ranked by how well you'd work together` : "Find people who complement your skills."}
+        actions={<Segmented label="View" value={view} onChange={setView} options={[
+          { value: "grid", label: <><LayoutGrid /> Grid</> }, { value: "deck", label: <><Layers /> Swipe</> },
+        ]} />} />
+
+      <div className="cat-pills" role="group" aria-label="Skill area">
+        <button className={`cat-pill ${!filters.category ? "on" : ""}`} onClick={() => update({ category: "" })}>
+          {!filters.category && <motion.span layoutId="cat-bg" className="cat-bg" transition={spring} />}<span>All areas</span>
+        </button>
+        {CATEGORIES.map((c) => (
+          <button key={c} className={`cat-pill ${filters.category === c ? "on" : ""}`} onClick={() => update({ category: filters.category === c ? "" : c })} style={{ "--c": CATEGORY_COLORS[c] }}>
+            {filters.category === c && <motion.span layoutId="cat-bg" className="cat-bg" transition={spring} />}
+            <span><i />{c}</span>
+          </button>
+        ))}
+      </div>
 
       <div className="filters">
         <div className="input-icon">
@@ -86,14 +111,41 @@ export default function Builders() {
         <div className="card">
           <EmptyState icon={Users} title="No builders found">Try a different search or remove some filters.</EmptyState>
         </div>
+      ) : view === "deck" ? (
+        <div className="card dash-card deck-card-wrap" style={{ maxWidth: 520, margin: "0 auto" }}>
+          <DiscoverDeck builders={data.builders} userId={user.id} onConnect={setConnectTarget} emptyHint="Change the filters above to see more people." />
+        </div>
       ) : (
         <>
           <div className="grid grid-cards" style={{ opacity: loading ? 0.6 : 1, transition: "opacity 0.15s" }}>
-            {data.builders.map((b) => <BuilderCard key={b.id} builder={b} busy={connecting === b.id} onConnect={() => connect(b)} />)}
+            {data.builders.map((b) => (
+              <BuilderCard key={b.id} builder={b} onConnect={() => setConnectTarget(b)}
+                compare={{ selected: compare.some((x) => x.id === b.id), full: compare.length >= 2, onToggle: () => toggleCompare(b) }} />
+            ))}
           </div>
           <Pagination page={data.page} totalPages={data.totalPages} onChange={(page) => update({ page: String(page) })} />
         </>
       )}
+
+      <AnimatePresence>
+        {compare.length > 0 && view === "grid" && (
+          <motion.div className="compare-tray" initial={{ y: 80, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 80, opacity: 0 }} transition={spring}>
+            <div className="row" style={{ gap: 8 }}>
+              {compare.map((b) => (
+                <button key={b.id} className="tray-person" onClick={() => toggleCompare(b)} title={`Remove ${b.name}`}><Avatar user={b} size={30} /><span className="small strong">{b.name.split(" ")[0]}</span><X /></button>
+              ))}
+              {compare.length < 2 && <span className="small muted">Pick one more to compare</span>}
+            </div>
+            <div className="row">
+              <Button variant="ghost" size="sm" onClick={() => setCompare([])}>Clear</Button>
+              <Button variant="primary" size="sm" icon={Scale} disabled={compare.length < 2} onClick={() => setComparing(true)}>Compare</Button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {connectTarget && <ConnectModal builder={connectTarget} onClose={() => setConnectTarget(null)} onSent={(res) => markConnected(connectTarget, res)} />}
+      {comparing && compare.length === 2 && <CompareModal people={compare} onClose={() => setComparing(false)} onConnect={(b) => { setComparing(false); setConnectTarget(b); }} />}
     </>
   );
 }

@@ -1,9 +1,11 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router";
+import { AnimatePresence, motion } from "motion/react";
 import { X, AlertCircle, Check, ChevronLeft, ChevronRight, ArrowLeft } from "lucide-react";
 import { initials } from "../lib/format.js";
 import { useDismiss } from "../hooks/index.js";
+import { CountUp, easeOut, spring } from "./motion.jsx";
 
 /* Buttons ----------------------------------------------------------------- */
 export function Button({ variant = "secondary", size, block, loading, icon: Icon, children, className = "", ...props }) {
@@ -182,7 +184,7 @@ export function StatusBadge({ status, label }) {
 export function ProgressBar({ value, tone }) {
   return (
     <div className={`progress ${tone ?? ""}`} role="progressbar" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100}>
-      <span style={{ width: `${Math.min(100, Math.max(0, value))}%` }} />
+      <motion.span initial={{ width: 0 }} animate={{ width: `${Math.min(100, Math.max(0, value))}%` }} transition={{ duration: 0.9, ease: easeOut }} />
     </div>
   );
 }
@@ -195,8 +197,9 @@ export function MatchRing({ score, size = 44 }) {
     <div className="match-ring" title={`${score}% compatibility`}>
       <svg width={size} height={size}>
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--surface-2)" strokeWidth="4" />
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth="4" strokeLinecap="round"
-          strokeDasharray={c} strokeDashoffset={c * (1 - score / 100)} style={{ transition: "stroke-dashoffset 0.6s ease" }} />
+        <motion.circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth="4" strokeLinecap="round"
+          strokeDasharray={c} initial={{ strokeDashoffset: c }} animate={{ strokeDashoffset: c * (1 - score / 100) }}
+          transition={{ duration: 1.1, ease: easeOut, delay: 0.15 }} />
       </svg>
       <span className="value" style={{ fontSize: size < 40 ? 10 : 12 }}>{score}</span>
     </div>
@@ -209,11 +212,15 @@ export function PageHeader({ title, description, actions, back }) {
     <>
       {back && <Link className="back-link" to={back.to}><ArrowLeft /> {back.label}</Link>}
       <div className="page-header">
-        <div>
+        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease: easeOut }}>
           <h1>{title}</h1>
           {description && <p>{description}</p>}
-        </div>
-        {actions && <div className="page-actions">{actions}</div>}
+        </motion.div>
+        {actions && (
+          <motion.div className="page-actions" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease: easeOut, delay: 0.08 }}>
+            {actions}
+          </motion.div>
+        )}
       </div>
     </>
   );
@@ -221,31 +228,54 @@ export function PageHeader({ title, description, actions, back }) {
 
 export function StatCard({ label, value, icon: Icon, foot, tone }) {
   const tones = {
-    success: { background: "var(--success-soft)", color: "var(--success)" },
+    success: { background: "var(--accent-soft)", color: "var(--accent-text)" },
     warning: { background: "var(--warning-soft)", color: "var(--warning)" },
-    info: { background: "var(--info-soft)", color: "var(--info)" },
+    info: { background: "var(--violet-soft)", color: "var(--violet-text)" },
   };
+  const glow = tones[tone]?.background ?? "var(--brand-soft)";
   return (
-    <div className="card stat">
+    <motion.div className="card stat" style={{ "--stat-glow": glow }}
+      initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} whileHover={{ x: -3, y: -3 }}
+      transition={{ duration: 0.4, ease: easeOut }}>
       <div className="stat-top">
         <span className="stat-label">{label}</span>
         {Icon && <span className="stat-icon" style={tones[tone]}><Icon /></span>}
       </div>
-      <div className="stat-value">{value}</div>
+      <div className="stat-value"><CountUp value={value} /></div>
       {foot && <div className="stat-foot">{foot}</div>}
-    </div>
+    </motion.div>
   );
 }
 
 export function Tabs({ tabs, value, onChange }) {
+  const id = useId();
   return (
     <div className="tabs" role="tablist">
       {tabs.map((t) => (
         <button key={t.value} role="tab" aria-selected={value === t.value} className={`tab ${value === t.value ? "active" : ""}`} onClick={() => onChange(t.value)}>
           {t.label}
           {t.count !== undefined && <span className="count">{t.count}</span>}
+          {value === t.value && <motion.span layoutId={`tab-${id}`} className="tab-underline" transition={spring} />}
         </button>
       ))}
+    </div>
+  );
+}
+
+/** Pill-style toggle group. `options` is an array of { value, label }. */
+export function Segmented({ options, value, onChange, style, label }) {
+  const id = useId();
+  return (
+    <div className="segmented" style={style} role="group" aria-label={label}>
+      {options.map((o) => {
+        const active = value === o.value;
+        return (
+          <button key={o.value} type="button" className={active ? "active" : ""} aria-pressed={active} onClick={() => onChange(o.value)}>
+            {active && <motion.span layoutId={`seg-${id}`} className="seg-pill" transition={spring} />}
+            <span className="seg-label">{o.label}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -253,7 +283,12 @@ export function Tabs({ tabs, value, onChange }) {
 export function EmptyState({ icon: Icon, title, children, action }) {
   return (
     <div className="empty">
-      {Icon && <div className="empty-icon"><Icon /></div>}
+      {Icon && (
+        <motion.div className="empty-icon" initial={{ scale: 0.6, rotate: -20, opacity: 0 }} animate={{ scale: 1, rotate: -6, opacity: 1 }}
+          transition={{ type: "spring", stiffness: 260, damping: 16 }}>
+          <Icon />
+        </motion.div>
+      )}
       <h3>{title}</h3>
       {children && <p>{children}</p>}
       {action}
@@ -316,21 +351,27 @@ export function Modal({ open, onClose, title, description, children, footer, siz
       document.body.style.overflow = "";
     };
   }, [open, onClose]);
-  if (!open) return null;
   return createPortal(
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`modal ${size ?? ""}`} role="dialog" aria-modal="true" aria-label={title} ref={ref}>
-        <div className="modal-header">
-          <div>
-            <h2>{title}</h2>
-            {description && <p className="muted small">{description}</p>}
-          </div>
-          <IconButton label="Close" icon={X} size="sm" onClick={onClose} />
-        </div>
-        <div className="modal-body">{children}</div>
-        {footer && <div className="modal-footer">{footer}</div>}
-      </div>
-    </div>,
+    <AnimatePresence>
+      {open && (
+        <motion.div key="modal" className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+          initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
+          <motion.div className={`modal ${size ?? ""}`} role="dialog" aria-modal="true" aria-label={title} ref={ref}
+            initial={{ opacity: 0, y: 28, scale: 0.95, rotate: -1 }} animate={{ opacity: 1, y: 0, scale: 1, rotate: 0 }}
+            exit={{ opacity: 0, y: 16, scale: 0.97 }} transition={{ type: "spring", stiffness: 380, damping: 30 }}>
+            <div className="modal-header">
+              <div>
+                <h2>{title}</h2>
+                {description && <p className="muted small">{description}</p>}
+              </div>
+              <IconButton label="Close" icon={X} size="sm" onClick={onClose} />
+            </div>
+            <div className="modal-body">{children}</div>
+            {footer && <div className="modal-footer">{footer}</div>}
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>,
     document.body
   );
 }
@@ -355,7 +396,15 @@ export function Menu({ trigger, children }) {
   return (
     <div className="menu-wrap" ref={ref}>
       {trigger({ open, toggle: () => setOpen((o) => !o) })}
-      {open && <div className="menu" role="menu" onClick={() => setOpen(false)}>{children}</div>}
+      <AnimatePresence>
+        {open && (
+          <motion.div className="menu" role="menu" onClick={() => setOpen(false)}
+            initial={{ opacity: 0, scale: 0.92, y: -6 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: -4 }}
+            transition={{ type: "spring", stiffness: 500, damping: 32 }}>
+            {children}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

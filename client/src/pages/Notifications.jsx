@@ -5,7 +5,7 @@ import { api } from "../lib/api.js";
 import { useApp } from "../context/AppContext.jsx";
 import { useFetch, useAction } from "../hooks/index.js";
 import { timeAgo } from "../lib/format.js";
-import { Avatar, Button, ConfirmModal, EmptyState, ErrorState, IconButton, Loader, PageHeader } from "../components/ui.jsx";
+import { Avatar, Button, ConfirmModal, EmptyState, ErrorState, IconButton, Loader, PageHeader, Segmented } from "../components/ui.jsx";
 
 const TYPE_ICON = {
   connection_request: UserPlus, connection_accepted: UserPlus,
@@ -47,10 +47,10 @@ export default function Notifications() {
           </>
         )} />
 
-      <div className="segmented" style={{ marginBottom: 16 }}>
-        <button className={filter === "all" ? "active" : ""} onClick={() => setFilter("all")}>All</button>
-        <button className={filter === "unread" ? "active" : ""} onClick={() => setFilter("unread")}>Unread {data.unread > 0 && <span className="subtle">{data.unread}</span>}</button>
-      </div>
+      <Segmented label="Filter" style={{ marginBottom: 16 }} value={filter} onChange={setFilter} options={[
+        { value: "all", label: "All" },
+        { value: "unread", label: <>Unread {data.unread > 0 && <span className="subtle">{data.unread}</span>}</> },
+      ]} />
 
       <div className="card">
         {list.length === 0 ? (

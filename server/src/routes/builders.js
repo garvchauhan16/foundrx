@@ -26,7 +26,7 @@ async function connectionMap(userId) {
 
 // GET /api/builders?search=&skill=&interest=&availability=&sort=match|recent|name&page=1&limit=12
 router.get("/", requireAuth, async (req, res) => {
-  const { search, skill, interest, availability, sort = "match" } = req.query;
+  const { search, skill, interest, availability, category, sort = "match" } = req.query;
   const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
   const limit = Math.min(48, Math.max(1, Number.parseInt(req.query.limit, 10) || 12));
 
@@ -45,6 +45,10 @@ router.get("/", requireAuth, async (req, res) => {
   if (skill) {
     where.push("EXISTS (SELECT 1 FROM user_skills us JOIN skills s ON s.id = us.skill_id WHERE us.user_id = u.id AND s.name = ?)");
     params.push(String(skill));
+  }
+  if (category) {
+    where.push("EXISTS (SELECT 1 FROM user_skills us JOIN skills s ON s.id = us.skill_id WHERE us.user_id = u.id AND s.category = ?)");
+    params.push(String(category));
   }
   if (interest) {
     where.push("EXISTS (SELECT 1 FROM user_interests ui JOIN interests i ON i.id = ui.interest_id WHERE ui.user_id = u.id AND i.name = ?)");

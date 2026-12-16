@@ -3,7 +3,7 @@
 -- Every demo account uses the password: password123
 -- Main demo account: demo@foundrx.com
 -- =============================================================================
-USE foundrx;
+USE foundrx_app;
 
 -- Skills catalogue
 INSERT INTO skills (id, name, category) VALUES
@@ -126,16 +126,16 @@ INSERT INTO applications (startup_id, applicant_id, position, message, availabil
 INSERT INTO startup_members (startup_id, user_id, role, status, invited_by) VALUES (5,1,'Growth Marketer','active',6);
 
 -- Connections (user_low < user_high)
-INSERT INTO connections (user_low, user_high, requested_by, status, created_at) VALUES
-(1,2,1,'accepted',DATE_SUB(NOW(), INTERVAL 25 DAY)),
-(1,3,3,'accepted',DATE_SUB(NOW(), INTERVAL 22 DAY)),
-(1,6,6,'accepted',DATE_SUB(NOW(), INTERVAL 18 DAY)),
-(1,8,1,'accepted',DATE_SUB(NOW(), INTERVAL 10 DAY)),
-(1,4,4,'pending',DATE_SUB(NOW(), INTERVAL 2 DAY)),
-(1,9,9,'pending',DATE_SUB(NOW(), INTERVAL 1 DAY)),
-(1,5,1,'pending',DATE_SUB(NOW(), INTERVAL 4 DAY)),
-(2,8,2,'accepted',DATE_SUB(NOW(), INTERVAL 14 DAY)),
-(3,5,3,'accepted',DATE_SUB(NOW(), INTERVAL 11 DAY));
+INSERT INTO connections (user_low, user_high, requested_by, note, status, created_at) VALUES
+(1,2,1,NULL,'accepted',DATE_SUB(NOW(), INTERVAL 25 DAY)),
+(1,3,3,NULL,'accepted',DATE_SUB(NOW(), INTERVAL 22 DAY)),
+(1,6,6,NULL,'accepted',DATE_SUB(NOW(), INTERVAL 18 DAY)),
+(1,8,1,NULL,'accepted',DATE_SUB(NOW(), INTERVAL 10 DAY)),
+(1,4,4,'Hi Garv! I saw StudySync and I have been working on NLP for study tools. Would love to chat about the matching engine.','pending',DATE_SUB(NOW(), INTERVAL 2 DAY)),
+(1,9,9,'We both care about HealthTech and EdTech. I would love to compare notes on validating ideas with real users.','pending',DATE_SUB(NOW(), INTERVAL 1 DAY)),
+(1,5,1,NULL,'pending',DATE_SUB(NOW(), INTERVAL 4 DAY)),
+(2,8,2,NULL,'accepted',DATE_SUB(NOW(), INTERVAL 14 DAY)),
+(3,5,3,NULL,'accepted',DATE_SUB(NOW(), INTERVAL 11 DAY));
 
 -- Projects
 INSERT INTO projects (id, owner_id, startup_id, name, description, status, start_date, due_date) VALUES
@@ -175,3 +175,7 @@ INSERT INTO messages (sender_id, recipient_id, body, read_at, created_at) VALUES
 (3,1,'Uploaded the final onboarding screens to Figma. Let me know what you think!',NOW(),DATE_SUB(NOW(), INTERVAL 6 HOUR)),
 (1,3,'Looks great. The progress indicator is a nice touch.',NOW(),DATE_SUB(NOW(), INTERVAL 5 HOUR)),
 (6,1,'Welcome to KiranaPay! First growth sync is on Monday.',NOW(),DATE_SUB(NOW(), INTERVAL 13 DAY));
+
+-- Saved items for the demo user
+INSERT INTO saved_builders (user_id, builder_id) VALUES (1,7),(1,10);
+INSERT INTO saved_startups (user_id, startup_id) VALUES (1,2),(1,4);

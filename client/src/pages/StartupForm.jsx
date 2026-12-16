@@ -7,7 +7,7 @@ import { useAuth } from "../context/AuthContext.jsx";
 import { Alert, Button, ChipPicker, Field, ListInput, Loader, PageHeader, SelectField, TextField, ErrorState } from "../components/ui.jsx";
 import { StartupCard } from "../components/cards.jsx";
 
-const COLORS = ["#4F46E5", "#0EA5E9", "#10B981", "#F59E0B", "#EF4444", "#EC4899", "#8B5CF6", "#14B8A6", "#0F172A"];
+const COLORS = ["#FF5A1F", "#7A5CFF", "#16794A", "#C98A00", "#CF2A1B", "#E0478A", "#2459C9", "#0E8C8C", "#17140F"];
 
 const EMPTY = {
   name: "", tagline: "", description: "", problem: "", solution: "", industry: "",

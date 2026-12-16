@@ -1,12 +1,20 @@
 // Shared pieces for projects and milestones.
 import { useState } from "react";
 import { Link } from "react-router";
-import { Check, CalendarDays, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { Check, CalendarDays, MoreHorizontal, Pencil, Trash2, LayoutTemplate } from "lucide-react";
+import { PROJECT_TEMPLATES } from "../lib/toolkit.js";
 import { api } from "../lib/api.js";
 import { useApp } from "../context/AppContext.jsx";
 import { useFetch, useAction } from "../hooks/index.js";
 import { daysUntil, dueLabel, formatDate } from "../lib/format.js";
 import { Alert, Avatar, Button, IconButton, Menu, Modal, SelectField, StatusBadge, TextField } from "./ui.jsx";
+
+function addDays(dateStr, n) {
+  const d = new Date(`${dateStr}T00:00:00`);
+  d.setDate(d.getDate() + n);
+  const p = (x) => String(x).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
 
 export function ProjectModal({ project, onClose, onSaved }) {
   const { meta, toast } = useApp();
@@ -21,7 +29,22 @@ export function ProjectModal({ project, onClose, onSaved }) {
     startupId: project?.startup?.id ? String(project.startup.id) : "",
   });
   const [error, setError] = useState("");
+  const [template, setTemplate] = useState("");
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+
+  // Picking a template pre-fills the form; its milestones are created once the project exists.
+  function pickTemplate(t) {
+    if (template === t.key) { setTemplate(""); return; }
+    setTemplate(t.key);
+    const start = form.startDate || new Date().toISOString().slice(0, 10);
+    setForm((f) => ({
+      ...f,
+      name: f.name.trim() ? f.name : t.name,
+      description: f.description.trim() ? f.description : t.blurb,
+      startDate: start,
+      dueDate: addDays(start, t.days),
+    }));
+  }
 
   async function submit(e) {
     e?.preventDefault();
@@ -39,6 +62,14 @@ export function ProjectModal({ project, onClose, onSaved }) {
       () => (project ? api.put(`/projects/${project.id}`, body) : api.post("/projects", body)),
       project ? "Project updated" : "Project created"
     ).catch(() => null);
+    if (res && !project && template) {
+      const t = PROJECT_TEMPLATES.find((x) => x.key === template);
+      const start = body.startDate || new Date().toISOString().slice(0, 10);
+      // Sequential on purpose: keeps the milestones in order and is only a handful of requests.
+      for (const m of t.milestones) {
+        await api.post("/milestones", { projectId: res.id, title: m.title, priority: m.priority, dueDate: addDays(start, m.offset) }).catch(() => null);
+      }
+    }
     if (res) onSaved(res.id);
   }
 
@@ -47,6 +78,20 @@ export function ProjectModal({ project, onClose, onSaved }) {
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={busy} onClick={submit}>{project ? "Save changes" : "Create project"}</Button></>}>
       <form className="form-grid" onSubmit={submit}>
         {error && <div className="span-2"><Alert>{error}</Alert></div>}
+        {!project && (
+          <div className="span-2">
+            <div className="label-row"><LayoutTemplate /> Start from a template <span className="subtle">(optional)</span></div>
+            <div className="template-grid">
+              {PROJECT_TEMPLATES.map((t) => (
+                <button type="button" key={t.key} className={`template ${template === t.key ? "on" : ""}`} onClick={() => pickTemplate(t)} aria-pressed={template === t.key}>
+                  <b>{t.name}</b>
+                  <span>{t.blurb}</span>
+                  <em className="mono">{t.milestones.length} milestones · {t.days} day{t.days === 1 ? "" : "s"}</em>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         <TextField className="span-2" label="Name" value={form.name} onChange={set("name")} maxLength={150} placeholder="e.g. MVP launch" />
         <TextField className="span-2" multiline optional label="Description" value={form.description} onChange={set("description")} maxLength={2000} placeholder="What does done look like?" />
         <SelectField label="Status" options={meta?.projectStatus ?? []} value={form.status} onChange={set("status")} />

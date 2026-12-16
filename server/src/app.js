@@ -7,6 +7,7 @@ import { checkDatabase } from "./db.js";
 import { HttpError } from "./lib/http.js";
 
 import authRoutes from "./routes/auth.js";
+import oauthRoutes from "./routes/oauth.js";
 import metaRoutes from "./routes/meta.js";
 import builderRoutes from "./routes/builders.js";
 import startupRoutes from "./routes/startups.js";
@@ -18,6 +19,8 @@ import milestoneRoutes from "./routes/milestones.js";
 import notificationRoutes from "./routes/notifications.js";
 import messageRoutes from "./routes/messages.js";
 import analyticsRoutes from "./routes/analytics.js";
+import bookmarkRoutes from "./routes/bookmarks.js";
+import insightRoutes from "./routes/insights.js";
 
 export function createApp() {
   const app = express();
@@ -45,6 +48,7 @@ export function createApp() {
     res.json({ status: "ok", database: await checkDatabase(), time: new Date().toISOString() });
   });
 
+  app.use("/api/auth/oauth", oauthRoutes);
   app.use("/api/auth", authRoutes);
   app.use("/api/meta", metaRoutes);
   app.use("/api/builders", builderRoutes);
@@ -57,6 +61,8 @@ export function createApp() {
   app.use("/api/notifications", notificationRoutes);
   app.use("/api/messages", messageRoutes);
   app.use("/api/analytics", analyticsRoutes);
+  app.use("/api/bookmarks", bookmarkRoutes);
+  app.use("/api/insights", insightRoutes);
 
   app.use("/api", (req, _res, next) => next(new HttpError(404, `No API route for ${req.method} ${req.originalUrl}`)));
 

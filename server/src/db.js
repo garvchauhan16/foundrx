@@ -49,7 +49,9 @@ export async function transaction(fn) {
 export async function checkDatabase() {
   try {
     await pool.query("SELECT 1");
-    return { connected: true };
+    // A database created before social sign-in existed is missing this table; `npm run db:migrate` adds it.
+    const [t] = await pool.query("SHOW TABLES LIKE 'oauth_identities'");
+    return { connected: true, needsMigration: t.length === 0 };
   } catch (err) {
     return { connected: false, error: err.code || err.message };
   }

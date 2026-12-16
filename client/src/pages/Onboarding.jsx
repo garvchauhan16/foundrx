@@ -1,3 +1,5 @@
+import { motion } from "motion/react";
+import { easeOut } from "../components/motion.jsx";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
@@ -71,9 +73,16 @@ export default function Onboarding() {
     <div className="onboarding">
       <Logo />
       <div className="onboarding-card mt-6">
-        <div className="steps">{STEPS.map((_, i) => <span key={i} className={i <= step ? "on" : ""} />)}</div>
+        <div className="steps">
+          {STEPS.map((_, i) => (
+            <span key={i}>
+              <motion.i initial={false} animate={{ scaleX: i <= step ? 1 : 0 }} transition={{ duration: 0.5, ease: easeOut }} />
+            </span>
+          ))}
+        </div>
         <div className="card card-pad" style={{ padding: 28 }}>
-          <p className="small muted strong">Step {step + 1} of {STEPS.length}</p>
+          <motion.div key={step} initial={{ opacity: 0, x: 28 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.45, ease: easeOut }}>
+          <p className="small strong mono" style={{ color: "var(--brand-text)", textTransform: "uppercase", letterSpacing: "0.08em", fontSize: 11 }}>Step {step + 1} of {STEPS.length}</p>
           <h1 className="mt-1">{step === 0 ? `Welcome, ${user.name.split(" ")[0]}!` : STEPS[step].title}</h1>
           <p className="muted mt-1">{STEPS[step].text}</p>
 
@@ -109,6 +118,7 @@ export default function Onboarding() {
               </>
             )}
           </div>
+          </motion.div>
 
           <div className="between mt-6">
             <Button variant="ghost" icon={ArrowLeft} onClick={() => setStep(step - 1)} disabled={step === 0}>Back</Button>

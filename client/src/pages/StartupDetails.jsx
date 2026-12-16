@@ -1,11 +1,15 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { Pencil, Send, Globe, Users, Lightbulb, Target, Briefcase, CheckCircle2, Trash2 } from "lucide-react";
+import { Pencil, Send, Globe, Users, Lightbulb, Target, Briefcase, CheckCircle2, Trash2, Sparkles } from "lucide-react";
 import { api } from "../lib/api.js";
 import { useApp } from "../context/AppContext.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useFetch, useAction } from "../hooks/index.js";
 import { formatDate } from "../lib/format.js";
+import { SaveButton } from "../context/SavedContext.jsx";
+import Radar, { RadarLegend } from "../components/Radar.jsx";
+import { CATEGORIES, categoryCounts } from "../lib/skills.js";
+import { MatchRing } from "../components/ui.jsx";
 import {
   Avatar, Button, ButtonLink, ConfirmModal, ErrorState, Loader, LogoTile, Modal, SelectField, StatusBadge, TextField,
 } from "../components/ui.jsx";
@@ -45,11 +49,31 @@ function ApplyModal({ startup, open, onClose, onApplied }) {
 export default function StartupDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { toast } = useApp();
+  const { toast, meta } = useApp();
+  const { user } = useAuth();
   const [run, busy] = useAction(toast);
   const [applyOpen, setApplyOpen] = useState(false);
   const [confirm, setConfirm] = useState(null);
   const { data, error, loading, reload } = useFetch(() => api.get(`/startups/${id}`), [id]);
+
+  // What the startup needs vs. what its team already has, by skill area.
+  const coverage = useMemo(() => {
+    if (!data || !meta) return null;
+    const s = data.startup;
+    const needed = categoryCounts(s.skills, meta.skills);
+    const teamSkills = new Set(s.team.flatMap((m) => m.skills ?? []));
+    const have = categoryCounts(s.skills.filter((k) => teamSkills.has(k)), meta.skills);
+    const max = Math.max(1, ...CATEGORIES.map((c) => needed[c]));
+    const gaps = s.skills.filter((k) => !teamSkills.has(k));
+    return {
+      gaps,
+      covered: s.skills.length - gaps.length,
+      series: [
+        { label: "Needed", values: CATEGORIES.map((c) => needed[c] / max), color: "#8d8270", fill: false, dashed: true },
+        { label: "Team has", values: CATEGORIES.map((c) => have[c] / max), color: "#7a5cff" },
+      ],
+    };
+  }, [data, meta]);
 
   if (loading && !data) return <Loader />;
   if (error) return <ErrorState error={error} onRetry={reload} />;
@@ -105,7 +129,7 @@ export default function StartupDetails() {
               {s.website && <a href={s.website} target="_blank" rel="noreferrer noopener" className="row" style={{ gap: 4 }}><Globe style={{ width: 13 }} />Website</a>}
             </div>
           </div>
-          <div className="page-actions">{cta}</div>
+          <div className="page-actions"><SaveButton kind="startup" id={s.id} label={s.name} className="save-lg" />{cta}</div>
         </div>
       </div>
 
@@ -148,10 +172,31 @@ export default function StartupDetails() {
         </div>
 
         <div className="stack">
+          {s.fit && !onTeam && (
+            <div className="card card-body">
+              <div className="row" style={{ gap: 14 }}>
+                <MatchRing score={s.fit.score} size={60} />
+                <div><div className="strong">Your fit</div><div className="small muted">Based on your skills and interests</div></div>
+              </div>
+              <div className="stack-sm mt-3">
+                {s.fit.reasons.map((r) => <div key={r} className="row small" style={{ alignItems: "flex-start" }}><Sparkles style={{ width: 15, color: "var(--brand)", flexShrink: 0, marginTop: 2 }} /><span>{r}</span></div>)}
+                {!s.fit.reasons.length && <p className="small muted">Add more skills to your profile to see how you fit.</p>}
+              </div>
+            </div>
+          )}
           <div className="card card-body">
             <div className="section-title">Skills needed</div>
-            <div className="row-wrap">{s.skills.length ? s.skills.map((k) => <span key={k} className="tag">{k}</span>) : <span className="muted small">Not specified</span>}</div>
+            <div className="row-wrap">{s.skills.length ? s.skills.map((k) => <span key={k} className={`tag ${user.skills.includes(k) ? "shared" : ""} ${coverage?.gaps.includes(k) ? "gap" : ""}`}>{k}</span>) : <span className="muted small">Not specified</span>}</div>
+            {s.skills.length > 0 && <p className="tiny subtle mt-2"><span className="legend-chip shared" /> you have it · <span className="legend-chip gap" /> the team still needs it</p>}
           </div>
+          {coverage && s.skills.length > 0 && (
+            <div className="card card-body">
+              <div className="strong">Team skill coverage</div>
+              <div className="small muted">{coverage.covered} of {s.skills.length} needed skills are covered{coverage.gaps.length ? `. Missing: ${coverage.gaps.join(", ")}.` : "."}</div>
+              <div className="center mt-2"><Radar size={240} series={coverage.series} /></div>
+              <RadarLegend series={coverage.series} />
+            </div>
+          )}
           <div className="card">
             <div className="card-header"><h2>Team</h2></div>
             <div className="list">

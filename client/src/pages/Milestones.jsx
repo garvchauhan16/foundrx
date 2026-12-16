@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router";
-import { ListChecks, Plus } from "lucide-react";
+import { Columns3, List, ListChecks, Plus } from "lucide-react";
 import { api } from "../lib/api.js";
 import { useApp } from "../context/AppContext.jsx";
 import { useFetch, useAction } from "../hooks/index.js";
 import { daysUntil } from "../lib/format.js";
-import { Button, ConfirmModal, EmptyState, ErrorState, Loader, PageHeader } from "../components/ui.jsx";
+import { Button, ConfirmModal, EmptyState, ErrorState, Loader, PageHeader, Segmented } from "../components/ui.jsx";
 import { MilestoneModal, MilestoneRow } from "../components/work.jsx";
+import Board from "../components/Board.jsx";
 
 export default function Milestones() {
   const { meta, toast } = useApp();
@@ -19,6 +20,7 @@ export default function Milestones() {
     priority: params.get("priority") ?? "",
     mine: params.get("mine") ?? "",
   };
+  const view = params.get("view") === "list" ? "list" : "board";
   const update = (k, v) => {
     const next = new URLSearchParams(params);
     v ? next.set(k, v) : next.delete(k);
@@ -40,6 +42,19 @@ export default function Milestones() {
     }
   }
 
+  // Dragging a card (or pressing its arrows) sets the status directly. Optimistic, rolled back on error.
+  async function move(m, status) {
+    const before = m.status;
+    setData((d) => ({ ...d, milestones: d.milestones.map((x) => (x.id === m.id ? { ...x, status } : x)) }));
+    try {
+      await api.patch(`/milestones/${m.id}/status`, { status });
+      if (status === "Completed") toast(`"${m.title}" completed 🎉`);
+    } catch (err) {
+      setData((d) => ({ ...d, milestones: d.milestones.map((x) => (x.id === m.id ? { ...x, status: before } : x)) }));
+      toast(err.message, "error");
+    }
+  }
+
   const done = () => { setModal(null); reload({ silent: true }); };
 
   if (loading && !data) return <Loader />;
@@ -54,10 +69,10 @@ export default function Milestones() {
         actions={<Button variant="primary" icon={Plus} disabled={!projects.length} onClick={() => setModal({ type: "edit" })}>New milestone</Button>} />
 
       <div className="filters">
-        <div className="segmented">
-          <button className={!filters.mine ? "active" : ""} onClick={() => update("mine", "")}>Everyone</button>
-          <button className={filters.mine ? "active" : ""} onClick={() => update("mine", "true")}>Assigned to me</button>
-        </div>
+        <Segmented label="View" value={view} onChange={(v) => update("view", v === "board" ? "" : v)}
+          options={[{ value: "board", label: <><Columns3 /> Board</> }, { value: "list", label: <><List /> List</> }]} />
+        <Segmented label="Assignee" value={filters.mine ? "true" : ""} onChange={(v) => update("mine", v)}
+          options={[{ value: "", label: "Everyone" }, { value: "true", label: "Assigned to me" }]} />
         <select className="select" value={filters.projectId} onChange={(e) => update("projectId", e.target.value)} aria-label="Project">
           <option value="">All projects</option>
           {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -72,6 +87,12 @@ export default function Milestones() {
         </select>
       </div>
 
+      {view === "board" && milestones.length > 0 ? (
+        <>
+          <Board milestones={milestones} onMove={move} onEdit={(ms) => setModal({ type: "edit", milestone: ms })} />
+          <p className="tiny subtle mt-2">Tip: drag a card to another column to change its status. Click a card to edit it.</p>
+        </>
+      ) : (
       <div className="card" style={{ opacity: loading ? 0.6 : 1 }}>
         {milestones.length === 0 ? (
           <EmptyState icon={ListChecks} title="No milestones match"
@@ -84,7 +105,8 @@ export default function Milestones() {
             onDelete={(ms) => setModal({ type: "delete", milestone: ms })} />
         ))}
       </div>
-      <p className="tiny subtle mt-2">Tip: click the circle to move a milestone from Not Started → In Progress → Completed.</p>
+      )}
+      {view === "list" && <p className="tiny subtle mt-2">Tip: click the circle to move a milestone from Not Started → In Progress → Completed.</p>}
 
       {modal?.type === "edit" && (
         <MilestoneModal milestone={modal.milestone} projects={projects} defaultProjectId={filters.projectId || undefined}

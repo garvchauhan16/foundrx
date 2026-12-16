@@ -96,7 +96,7 @@ function Conversation({ userId, onChange }) {
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) send(e); }} />
           <IconButton label="Send" icon={SendHorizontal} type="submit" disabled={!text.trim() || sending}
-            style={{ background: "var(--brand)", color: "#fff", width: 40, height: 40 }} />
+            style={{ background: "var(--brand)", color: "var(--brand-contrast)", width: 42, height: 42 }} />
         </form>
       ) : (
         <div className="chat-compose small muted row"><Lock style={{ width: 15 }} /> You can only message builders you're connected with.</div>

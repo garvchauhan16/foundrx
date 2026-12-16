@@ -2,7 +2,9 @@ import { UserPlus, Send, FolderKanban, CheckCircle2, AlertTriangle, UsersRound, 
 import { api } from "../lib/api.js";
 import { useFetch } from "../hooks/index.js";
 import { formatDate } from "../lib/format.js";
+import { motion } from "motion/react";
 import { ErrorState, Loader, PageHeader, StatCard } from "../components/ui.jsx";
+import { CountUp, easeOut } from "../components/motion.jsx";
 
 /** Donut chart drawn with SVG stroke segments. */
 function Donut({ segments, size = 150, label, value }) {
@@ -14,11 +16,13 @@ function Donut({ segments, size = 150, label, value }) {
     <div style={{ position: "relative", width: size, height: size, flexShrink: 0 }}>
       <svg width={size} height={size} style={{ transform: "rotate(-90deg)" }} role="img" aria-label={label}>
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--surface-2)" strokeWidth="16" />
-        {total > 0 && segments.map((s) => {
+        {total > 0 && segments.map((s, i) => {
           const len = (s.value / total) * c;
           const el = (
-            <circle key={s.label} cx={size / 2} cy={size / 2} r={r} fill="none" stroke={s.color} strokeWidth="16"
-              strokeDasharray={`${Math.max(len - 2, 0)} ${c}`} strokeDashoffset={-offset} />
+            <motion.circle key={s.label} cx={size / 2} cy={size / 2} r={r} fill="none" stroke={s.color} strokeWidth="16"
+              strokeDashoffset={-offset} initial={{ strokeDasharray: `0 ${c}` }}
+              animate={{ strokeDasharray: `${Math.max(len - 2, 0)} ${c}` }}
+              transition={{ duration: 0.9, ease: easeOut, delay: 0.15 + i * 0.12 }} />
           );
           offset += len;
           return el;
@@ -26,7 +30,7 @@ function Donut({ segments, size = 150, label, value }) {
       </svg>
       <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", textAlign: "center" }}>
         <div>
-          <div style={{ fontFamily: "var(--font-display)", fontSize: 26, fontWeight: 700, lineHeight: 1 }}>{value}</div>
+          <div style={{ fontFamily: "var(--font-display)", fontSize: 26, fontWeight: 700, lineHeight: 1 }}><CountUp value={value} /></div>
           <div className="tiny muted mt-1">{label}</div>
         </div>
       </div>
@@ -89,10 +93,12 @@ export default function Analytics() {
           <div className="card-header"><h2>Milestones completed per week</h2><span className="small muted">{weekTotal} in 8 weeks</span></div>
           <div className="card-body">
             <div className="bars">
-              {weekly.map((w) => (
+              {weekly.map((w, i) => (
                 <div key={w.weekStart} className="bar-col" title={`Week of ${formatDate(w.weekStart)}: ${w.completed}`}>
                   <span className="bar-value">{w.completed || ""}</span>
-                  <div className={`bar ${w.completed ? "" : "zero"}`} style={{ height: `${(w.completed / maxWeek) * 100}%` }} />
+                  <motion.div className={`bar ${w.completed ? "" : "zero"}`} style={{ height: `${(w.completed / maxWeek) * 100}%` }}
+                    initial={{ scaleY: 0 }} whileInView={{ scaleY: 1 }} viewport={{ once: true }}
+                    transition={{ duration: 0.7, ease: easeOut, delay: i * 0.06 }} />
                   <span className="bar-label">{formatDate(w.weekStart, { day: "numeric", month: "short" })}</span>
                 </div>
               ))}

@@ -1,6 +1,20 @@
 import { Link } from "react-router";
-import { MapPin, GraduationCap, Clock, Users, UserCheck, UserPlus, Hourglass, Briefcase } from "lucide-react";
+import { motion } from "motion/react";
+import { MapPin, GraduationCap, Clock, Users, UserCheck, UserPlus, Hourglass, Briefcase, Scale } from "lucide-react";
 import { Avatar, Button, LogoTile, MatchRing, StatusBadge } from "./ui.jsx";
+import { easeOut } from "./motion.jsx";
+import { SaveButton } from "../context/SavedContext.jsx";
+import { useAuth } from "../context/AuthContext.jsx";
+
+const MotionLink = motion.create(Link);
+// Cards rise in as they scroll into view; motion also owns the hover lift so the two transforms don't fight.
+const cardMotion = {
+  initial: { opacity: 0, y: 20 },
+  whileInView: { opacity: 1, y: 0 },
+  viewport: { once: true, margin: "-30px" },
+  whileHover: { x: -3, y: -3 },
+  transition: { duration: 0.45, ease: easeOut },
+};
 
 /** Connect button that reflects the current connection state. */
 export function ConnectButton({ connection, onConnect, busy, size = "sm" }) {
@@ -10,9 +24,12 @@ export function ConnectButton({ connection, onConnect, busy, size = "sm" }) {
   return <Button size={size} variant="primary" icon={UserPlus} loading={busy} onClick={onConnect}>Connect</Button>;
 }
 
-export function BuilderCard({ builder, onConnect, busy }) {
+export function BuilderCard({ builder, onConnect, busy, compare }) {
+  const { user } = useAuth();
+  const mySkills = user?.skills ?? [];
   return (
-    <div className="card person-card">
+    <motion.div className={`card person-card lift ${compare?.selected ? "selected" : ""}`} {...cardMotion}>
+      <div className="card-corner"><SaveButton kind="builder" id={builder.id} label={builder.name} /></div>
       <div className="person-head">
         <Link to={`/builders/${builder.id}`}><Avatar user={builder} size={48} /></Link>
         <div className="grow">
@@ -28,20 +45,31 @@ export function BuilderCard({ builder, onConnect, busy }) {
       </div>
       {builder.match?.reasons?.[0] && <p className="small muted clamp-2">{builder.match.reasons[0]}.</p>}
       <div className="row-wrap">
-        {builder.skills.slice(0, 4).map((s) => <span key={s} className="tag">{s}</span>)}
+        {builder.skills.slice(0, 4).map((s) => <span key={s} className={`tag ${mySkills.includes(s) ? "shared" : ""}`} title={mySkills.includes(s) ? "You have this too" : undefined}>{s}</span>)}
         {builder.skills.length > 4 && <span className="tag">+{builder.skills.length - 4}</span>}
       </div>
       <div className="card-foot">
-        <Link to={`/builders/${builder.id}`} className="small strong">View profile</Link>
+        <div className="row" style={{ gap: 6 }}>
+          <Link to={`/builders/${builder.id}`} className="small strong">View profile</Link>
+          {compare && (
+            <button type="button" className={`compare-toggle ${compare.selected ? "on" : ""}`} aria-pressed={compare.selected} disabled={!compare.selected && compare.full}
+              title={compare.selected ? "Remove from comparison" : compare.full ? "You can compare up to 2 people" : "Compare side by side"} onClick={compare.onToggle}>
+              <Scale /> {compare.selected ? "Added" : "Compare"}
+            </button>
+          )}
+        </div>
         <ConnectButton connection={builder.connection} onConnect={onConnect} busy={busy} />
       </div>
-    </div>
+    </motion.div>
   );
 }
 
 export function StartupCard({ startup }) {
+  const { user } = useAuth();
+  const mySkills = user?.skills ?? [];
   return (
-    <Link to={`/startups/${startup.id}`} className="card card-link person-card">
+    <MotionLink to={`/startups/${startup.id}`} className="card card-link person-card" {...cardMotion}>
+      <div className="card-corner"><SaveButton kind="startup" id={startup.id} label={startup.name} /></div>
       <div className="person-head">
         <LogoTile name={startup.name} color={startup.logoColor} size={46} />
         <div className="grow" style={{ minWidth: 0 }}>
@@ -51,10 +79,11 @@ export function StartupCard({ startup }) {
             <span className="small muted truncate">{startup.industry}</span>
           </div>
         </div>
+        {startup.fit && <MatchRing score={startup.fit.score} size={40} />}
       </div>
       <p className="muted clamp-2" style={{ minHeight: 44 }}>{startup.tagline}</p>
       <div className="row-wrap">
-        {startup.skills.slice(0, 3).map((s) => <span key={s} className="tag">{s}</span>)}
+        {startup.skills.slice(0, 3).map((s) => <span key={s} className={`tag ${mySkills.includes(s) ? "shared" : ""}`}>{s}</span>)}
         {startup.skills.length > 3 && <span className="tag">+{startup.skills.length - 3}</span>}
       </div>
       <div className="card-foot">
@@ -64,6 +93,6 @@ export function StartupCard({ startup }) {
           {startup.positions.length > 0 && <span className="row" style={{ gap: 4 }}><Briefcase style={{ width: 14 }} />{startup.positions.length} open</span>}
         </div>
       </div>
-    </Link>
+    </MotionLink>
   );
 }

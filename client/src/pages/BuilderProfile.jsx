@@ -1,11 +1,17 @@
+import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import { MessageSquare, Pencil, Check, MapPin, GraduationCap, Link2, Code2, Mail, Sparkles, Rocket } from "lucide-react";
 import { api } from "../lib/api.js";
 import { useApp } from "../context/AppContext.jsx";
-import { useFetch, useAction } from "../hooks/index.js";
+import { useFetch } from "../hooks/index.js";
 import { formatDate } from "../lib/format.js";
 import { Avatar, Button, ButtonLink, ErrorState, Loader, LogoTile, MatchRing, StatusBadge } from "../components/ui.jsx";
 import { ConnectButton } from "../components/cards.jsx";
+import { useAuth } from "../context/AuthContext.jsx";
+import { SaveButton } from "../context/SavedContext.jsx";
+import ConnectModal from "../components/ConnectModal.jsx";
+import Radar, { RadarLegend } from "../components/Radar.jsx";
+import { CATEGORIES, categoryCounts, complementaryCategories, mergeSkills, radarValues } from "../lib/skills.js";
 
 export function ProfileView({ builder, actions, aside }) {
   return (
@@ -91,25 +97,42 @@ export function ProfileView({ builder, actions, aside }) {
 
 export default function BuilderProfile() {
   const { id } = useParams();
-  const { toast } = useApp();
-  const [run, busy] = useAction(toast);
+  const { meta } = useApp();
+  const { user } = useAuth();
+  const [connecting, setConnecting] = useState(false);
   const { data, error, loading, reload, setData } = useFetch(() => api.get(`/builders/${id}`), [id]);
+
+  // How your skills and theirs add up across the five areas.
+  const fit = useMemo(() => {
+    if (!data || data.builder.isSelf || !meta) return null;
+    const mine = categoryCounts(user.skills, meta.skills);
+    const theirs = categoryCounts(data.builder.skills, meta.skills);
+    const both = categoryCounts(mergeSkills(user.skills, data.builder.skills), meta.skills);
+    const fills = complementaryCategories(mine, theirs);
+    return {
+      fills,
+      uncovered: CATEGORIES.filter((c) => !both[c]),
+      series: [
+        { label: "You", values: radarValues(mine), color: "#8d8270", fill: false, dashed: true },
+        { label: data.builder.name.split(" ")[0], values: radarValues(theirs), color: "#ff5a1f" },
+        { label: "Together", values: radarValues(both), color: "#7a5cff" },
+      ],
+    };
+  }, [data, meta, user.skills]);
 
   if (loading && !data) return <Loader />;
   if (error) return <ErrorState error={error} onRetry={reload} />;
   const b = data.builder;
 
-  async function connect() {
-    const res = await run(() => api.post("/connections", { userId: b.id }), `Request sent to ${b.name}`).catch(() => null);
-    if (res) setData((d) => ({ builder: { ...d.builder, connection: res } }));
-  }
+  const connect = () => setConnecting(true);
 
   const actions = b.isSelf ? (
     <ButtonLink to="/profile" icon={Pencil}>Edit profile</ButtonLink>
   ) : (
     <>
       {b.connection?.status === "accepted" && <ButtonLink to={`/messages/${b.id}`} icon={MessageSquare}>Message</ButtonLink>}
-      <ConnectButton connection={b.connection} onConnect={connect} busy={busy} size="" />
+      <SaveButton kind="builder" id={b.id} label={b.name} className="save-lg" />
+      <ConnectButton connection={b.connection} onConnect={connect} size="" />
     </>
   );
 
@@ -130,10 +153,21 @@ export default function BuilderProfile() {
     </div>
   );
 
+  const fitCard = fit && (
+    <div className="card card-body">
+      <div className="strong">How your skills fit together</div>
+      <div className="small muted">{fit.fills.length ? <>{b.name.split(" ")[0]} adds <b>{fit.fills.join(", ")}</b>, which you don't have yet.</> : "You cover similar ground. Look for what's missing together."}</div>
+      <div className="center mt-2"><Radar size={250} series={fit.series} /></div>
+      <RadarLegend series={fit.series} />
+      {fit.uncovered.length > 0 && <p className="tiny muted mt-2">Still missing as a pair: {fit.uncovered.join(", ")}.</p>}
+    </div>
+  );
+
   return (
     <>
       <Link to="/builders" className="back-link">← Builders</Link>
-      <ProfileView builder={b} actions={actions} aside={aside} />
+      <ProfileView builder={b} actions={actions} aside={<>{aside}{fitCard}</>} />
+      {connecting && <ConnectModal builder={b} onClose={() => setConnecting(false)} onSent={(res) => { setData((d) => ({ builder: { ...d.builder, connection: res } })); setConnecting(false); }} />}
       {!b.isSelf && b.startups.length === 0 && (
         <p className="small muted mt-4 row"><Rocket style={{ width: 14 }} /> {b.name.split(" ")[0]} isn't on a startup team yet. Invite them from My Teams once you're connected.</p>
       )}

@@ -3,11 +3,11 @@
 -- Run this first, then seed.sql. Safe to re-run: it drops and recreates tables.
 -- =============================================================================
 
-CREATE DATABASE IF NOT EXISTS foundrx CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE foundrx;
+CREATE DATABASE IF NOT EXISTS foundrx_app CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE foundrx_app;
 
 SET FOREIGN_KEY_CHECKS = 0;
-DROP TABLE IF EXISTS messages, notifications, milestones, projects, startup_members,
+DROP TABLE IF EXISTS oauth_identities, saved_startups, saved_builders, messages, notifications, milestones, projects, startup_members,
   applications, connections, startup_positions, startup_skills, startups,
   user_goals, user_interests, interests, user_skills, skills, profiles, users;
 SET FOREIGN_KEY_CHECKS = 1;
@@ -16,10 +16,22 @@ SET FOREIGN_KEY_CHECKS = 1;
 CREATE TABLE users (
   id            INT AUTO_INCREMENT PRIMARY KEY,
   email         VARCHAR(191) NOT NULL UNIQUE,
-  password_hash VARCHAR(255) NOT NULL,
+  password_hash VARCHAR(255) NULL, -- NULL for accounts that only use Google/GitHub sign-in
   role          ENUM('member', 'admin') NOT NULL DEFAULT 'member',
   created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+-- 1b. Linked social sign-ins (Google, GitHub) ----------------------------------
+CREATE TABLE oauth_identities (
+  provider         VARCHAR(20)  NOT NULL,
+  provider_user_id VARCHAR(100) NOT NULL,
+  user_id          INT          NOT NULL,
+  email            VARCHAR(191) NULL,
+  created_at       TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (provider, provider_user_id),
+  INDEX idx_oauth_user (user_id),
+  CONSTRAINT fk_oauth_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 -- 2. Profile (1:1 with users) -------------------------------------------------
@@ -151,6 +163,7 @@ CREATE TABLE connections (
   user_low     INT NOT NULL,
   user_high    INT NOT NULL,
   requested_by INT NOT NULL,
+  note         VARCHAR(280) NULL,  -- optional intro message sent with the request
   status       ENUM('pending', 'accepted') NOT NULL DEFAULT 'pending',
   created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -224,4 +237,25 @@ CREATE TABLE messages (
   FOREIGN KEY (recipient_id) REFERENCES users(id) ON DELETE CASCADE,
   INDEX idx_msg_pair (sender_id, recipient_id, created_at),
   INDEX idx_msg_inbox (recipient_id, read_at)
+) ENGINE=InnoDB;
+
+-- 10. Saved (bookmarked) builders and startups --------------------------------
+CREATE TABLE saved_builders (
+  user_id    INT NOT NULL,
+  builder_id INT NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id, builder_id),
+  FOREIGN KEY (user_id)    REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (builder_id) REFERENCES users(id) ON DELETE CASCADE,
+  INDEX idx_saved_builders_user (user_id, created_at)
+) ENGINE=InnoDB;
+
+CREATE TABLE saved_startups (
+  user_id    INT NOT NULL,
+  startup_id INT NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id, startup_id),
+  FOREIGN KEY (user_id)    REFERENCES users(id)    ON DELETE CASCADE,
+  FOREIGN KEY (startup_id) REFERENCES startups(id) ON DELETE CASCADE,
+  INDEX idx_saved_startups_user (user_id, created_at)
 ) ENGINE=InnoDB;

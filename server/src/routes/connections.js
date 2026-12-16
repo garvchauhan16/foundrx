@@ -11,7 +11,7 @@ const router = Router();
 router.get("/", requireAuth, async (req, res) => {
   const me = req.user.id;
   const rows = await query(
-    `SELECT c.id, c.status, c.requested_by AS requestedBy, c.created_at AS createdAt, c.updated_at AS updatedAt,
+    `SELECT c.id, c.status, c.note, c.requested_by AS requestedBy, c.created_at AS createdAt, c.updated_at AS updatedAt,
             ${PERSON_COLUMNS("p", "other")}
      FROM connections c
      JOIN profiles p ON p.user_id = IF(c.user_low = ?, c.user_high, c.user_low)
@@ -22,7 +22,7 @@ router.get("/", requireAuth, async (req, res) => {
 
   const result = { accepted: [], incoming: [], outgoing: [] };
   for (const r of rows) {
-    const item = { id: r.id, status: r.status, createdAt: r.createdAt, updatedAt: r.updatedAt, user: pickPerson(r, "other") };
+    const item = { id: r.id, status: r.status, note: r.note, createdAt: r.createdAt, updatedAt: r.updatedAt, user: pickPerson(r, "other") };
     if (r.status === "accepted") result.accepted.push(item);
     else if (r.requestedBy === me) result.outgoing.push(item);
     else result.incoming.push(item);
@@ -30,9 +30,12 @@ router.get("/", requireAuth, async (req, res) => {
   res.json(result);
 });
 
-// POST /api/connections  { userId }
+// POST /api/connections  { userId, note? }
 router.post("/", requireAuth, async (req, res) => {
-  const { userId } = validate(req.body, { userId: { type: "int", required: true, min: 1 } });
+  const { userId, note } = validate(req.body, {
+    userId: { type: "int", required: true, min: 1 },
+    note: { type: "string", max: 280 },
+  });
   if (userId === req.user.id) throw badRequest("You can't connect with yourself.");
   if (!(await one("SELECT id FROM users WHERE id = ?", [userId]))) throw notFound("Builder not found.");
 
@@ -46,8 +49,8 @@ router.post("/", requireAuth, async (req, res) => {
 
   const id = await transaction(async (tx) => {
     const r = await tx.query(
-      "INSERT INTO connections (user_low, user_high, requested_by) VALUES (?, ?, ?)",
-      [low, high, req.user.id]
+      "INSERT INTO connections (user_low, user_high, requested_by, note) VALUES (?, ?, ?, ?)",
+      [low, high, req.user.id, note ?? null]
     );
     await notify(tx, {
       userId,
