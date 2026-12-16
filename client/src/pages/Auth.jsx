@@ -8,6 +8,9 @@ import { Logo } from "../components/Logo.jsx";
 import { motion } from "motion/react";
 import { easeOut } from "../components/motion.jsx";
 
+// Google/GitHub sign-in is switched off in the UI for now (the server routes are untouched). Flip to true to bring the buttons back.
+const SOCIAL_LOGIN_ENABLED = false;
+
 const OAUTH_ERRORS = {
   not_configured: (p) => `${p} sign-in isn't set up on this server yet. Add its keys to server/.env (see the README), or use email and password.`,
   denied: (p) => `You cancelled the ${p} sign-in. Nothing was changed.`,
@@ -138,8 +141,8 @@ export function Login() {
         <TextField label="Password" type="password" autoComplete="current-password" required value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
         <Button variant="primary" size="lg" block type="submit" loading={busy === "login"} disabled={!!busy}>Sign in</Button>
       </form>
-      <div className="or">or continue with</div>
-      <SocialButtons disabled={!!busy} />
+      <div className="or">{SOCIAL_LOGIN_ENABLED ? "or continue with" : "or"}</div>
+      {SOCIAL_LOGIN_ENABLED && <SocialButtons disabled={!!busy} />}
       <Button className="mt-3" size="lg" variant="ghost" block icon={Zap} onClick={demo} loading={busy === "demo"} disabled={!!busy}>Explore with the demo account</Button>
       <p className="small muted mt-6" style={{ textAlign: "center" }}>
         New to FOUNDRX? <Link to="/register" className="strong">Create an account</Link>
@@ -226,8 +229,12 @@ export function Register() {
         </div>
         <Button variant="primary" size="lg" block type="submit" loading={busy}>Create account</Button>
       </form>
-      <div className="or">or sign up with</div>
-      <SocialButtons disabled={busy} />
+      {SOCIAL_LOGIN_ENABLED && (
+        <>
+          <div className="or">or sign up with</div>
+          <SocialButtons disabled={busy} />
+        </>
+      )}
       <p className="small muted mt-6" style={{ textAlign: "center" }}>
         Already have an account? <Link to="/login" className="strong">Sign in</Link>
       </p>
