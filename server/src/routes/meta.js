@@ -11,6 +11,9 @@ export const INDUSTRIES = [
 
 // GET /api/meta — option lists for forms and filters (single source of truth)
 router.get("/", async (_req, res) => {
+  // Identical for every visitor and rarely changes: let the browser keep it for 5 minutes and
+  // Vercel's edge for an hour, so most page loads don't wake the function or touch the database.
+  res.set("Cache-Control", "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400");
   const [skills, interests] = await Promise.all([
     query("SELECT name, category FROM skills ORDER BY category, name"),
     query("SELECT name FROM interests ORDER BY name"),

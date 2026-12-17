@@ -19,9 +19,12 @@ const AVATAR_COLORS = ["#4F46E5", "#0EA5E9", "#10B981", "#F59E0B", "#EC4899", "#
 const colorFor = (s) => AVATAR_COLORS[[...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % AVATAR_COLORS.length];
 
 async function me(userId) {
-  const profile = await getProfile(userId);
-  const account = await one("SELECT email, role, password_hash IS NOT NULL AS has_password FROM users WHERE id = ?", [userId]);
-  const links = await query("SELECT provider FROM oauth_identities WHERE user_id = ?", [userId]);
+  // Three independent lookups: run them together instead of one round trip after another.
+  const [profile, account, links] = await Promise.all([
+    getProfile(userId),
+    one("SELECT email, role, password_hash IS NOT NULL AS has_password FROM users WHERE id = ?", [userId]),
+    query("SELECT provider FROM oauth_identities WHERE user_id = ?", [userId]),
+  ]);
   return profile && {
     ...profile,
     email: account.email,

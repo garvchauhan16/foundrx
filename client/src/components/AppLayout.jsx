@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import {
   LayoutDashboard, Users, Rocket, Send, UserPlus, MessageSquare, UsersRound, FolderKanban,
@@ -9,7 +9,7 @@ import { useAuth } from "../context/AuthContext.jsx";
 import { useApp } from "../context/AppContext.jsx";
 import { api } from "../lib/api.js";
 import { useInterval } from "../hooks/index.js";
-import { Avatar, IconButton, Menu, ProgressBar } from "./ui.jsx";
+import { Avatar, IconButton, Loader, Menu, ProgressBar } from "./ui.jsx";
 import { LogoMark } from "./Logo.jsx";
 import CommandPalette from "./CommandPalette.jsx";
 import Tour from "./Tour.jsx";
@@ -166,7 +166,10 @@ function Shell() {
           // No filter here: even blur(0px) would make position: fixed children (like the compare tray) relative to the page.
           initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.45, ease: easeOut }}>
-          <Outlet context={{ refreshCounts: loadCounts, startTour, openPalette: () => setPaletteOpen(true) }} />
+          {/* Pages are code-split: the sidebar and header stay put while a page's code loads. */}
+          <Suspense fallback={<Loader />}>
+            <Outlet context={{ refreshCounts: loadCounts, startTour, openPalette: () => setPaletteOpen(true) }} />
+          </Suspense>
         </motion.main>
       </div>
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onTour={startTour} />
